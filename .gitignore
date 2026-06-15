@@ -1,0 +1,9 @@
+node_modules/
+coverage/
+data/
+dist/
+.DS_Store
+
+.env
+api/
+ui copy/

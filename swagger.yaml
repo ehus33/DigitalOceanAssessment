@@ -1,0 +1,294 @@
+openapi: 3.0.3
+info:
+  title: AI Prompt Batch Service
+  version: 1.0.0
+  description: >
+    Backend service that accepts batches of AI prompts, processes them in the
+    background with bounded concurrency, retries mock rate-limit responses, and
+    aggregates results.
+servers:
+  - url: http://localhost:4000
+    description: Local development
+  - url: http://192.168.97.2:4000
+    description: Workspace browser host
+paths:
+  /:
+    get:
+      summary: Real-time dashboard
+      operationId: getDashboard
+      responses:
+        "200":
+          description: Browser UI for submitting batches and watching progress.
+          content:
+            text/html:
+              schema:
+                type: string
+  /info:
+    get:
+      summary: Service information
+      operationId: getServiceInfo
+      responses:
+        "200":
+          description: Service metadata and available endpoints.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - service
+                  - status
+                  - endpoints
+                properties:
+                  service:
+                    type: string
+                    example: ai-prompt-batch-service
+                  status:
+                    type: string
+                    example: ok
+                  endpoints:
+                    type: array
+                    items:
+                      type: string
+                    example:
+                      - POST /batches
+                      - GET /batches/:id
+                      - GET /batches/:id/results
+                      - GET /health
+                      - GET /info
+  /health:
+    get:
+      summary: Health check
+      operationId: getHealth
+      responses:
+        "200":
+          description: Service is running.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+  /batches:
+    post:
+      summary: Submit a batch of prompts
+      operationId: createBatch
+      description: >
+        Accepts a JSON array of prompt strings or an object containing a
+        `prompts` array. Returns an acknowledgment immediately while processing
+        continues in the background.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: "#/components/schemas/PromptArray"
+                - $ref: "#/components/schemas/PromptObject"
+            examples:
+              array:
+                summary: Prompt array
+                value:
+                  - Summarize this article
+                  - Classify this review
+              object:
+                summary: Prompt object
+                value:
+                  prompts:
+                    - Extract entities
+                    - Generate a title
+      responses:
+        "202":
+          description: Batch accepted for background processing.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobSummary"
+        "400":
+          description: Invalid request body.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "413":
+          description: Request body too large.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /batches/{id}:
+    get:
+      summary: Get batch status
+      operationId: getBatchStatus
+      parameters:
+        - $ref: "#/components/parameters/BatchId"
+      responses:
+        "200":
+          description: Current batch progress.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobSummary"
+        "404":
+          description: Batch not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /batches/{id}/results:
+    get:
+      summary: Get batch results
+      operationId: getBatchResults
+      parameters:
+        - $ref: "#/components/parameters/BatchId"
+      responses:
+        "200":
+          description: Current or completed batch results.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobResults"
+        "404":
+          description: Batch not found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+components:
+  parameters:
+    BatchId:
+      name: id
+      in: path
+      required: true
+      description: Batch job id returned by `POST /batches`.
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    PromptArray:
+      type: array
+      minItems: 1
+      items:
+        type: string
+      example:
+        - Summarize this
+        - Classify that
+    PromptObject:
+      type: object
+      required:
+        - prompts
+      properties:
+        prompts:
+          $ref: "#/components/schemas/PromptArray"
+    JobStatus:
+      type: string
+      enum:
+        - queued
+        - running
+        - completed
+        - completed_with_errors
+        - failed
+    JobSummary:
+      type: object
+      required:
+        - id
+        - status
+        - total
+        - completed
+        - failed
+        - outputPath
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          $ref: "#/components/schemas/JobStatus"
+        total:
+          type: integer
+          minimum: 0
+          example: 1000
+        completed:
+          type: integer
+          minimum: 0
+          example: 400
+        failed:
+          type: integer
+          minimum: 0
+          example: 0
+        outputPath:
+          type: string
+          nullable: true
+          example: data/3fa85f64-5717-4562-b3fc-2c963f66afa6.json
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    JobResults:
+      type: object
+      required:
+        - id
+        - status
+        - total
+        - completed
+        - failed
+        - results
+        - errors
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          $ref: "#/components/schemas/JobStatus"
+        total:
+          type: integer
+          minimum: 0
+        completed:
+          type: integer
+          minimum: 0
+        failed:
+          type: integer
+          minimum: 0
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/InferenceResult"
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/JobError"
+    InferenceResult:
+      type: object
+      required:
+        - prompt
+        - output
+      properties:
+        prompt:
+          type: string
+        output:
+          type: string
+          example: "mock inference for: Summarize this"
+    JobError:
+      type: object
+      required:
+        - message
+      properties:
+        prompt:
+          type: string
+        message:
+          type: string
+    HealthResponse:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          example: ok
+    ErrorResponse:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: string

@@ -1,0 +1,39 @@
+{
+  "name": "ai-prompt-batch-service",
+  "version": "1.0.0",
+  "description": "Backend service for concurrent batch prompt processing with retry/backoff.",
+  "main": "dist/src/server.js",
+  "type": "commonjs",
+  "scripts": {
+    "build": "npm run build:server && npm run build:ui",
+    "build:server": "tsc",
+    "build:ui": "vite build",
+    "prestart": "npm run build",
+    "start": "node dist/src/server.js",
+    "dev": "npm start",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && c8 --all --include='dist/src/**/*.js' --exclude='dist/src/server.js' --reporter=text --reporter=html --reporter=lcov --lines=95 node --test dist/test/*.test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "batch",
+    "worker-pool",
+    "rate-limit"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.2.17",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^6.0.2",
+    "c8": "^11.0.0",
+    "typescript": "^5.8.0",
+    "vite": "^8.0.16"
+  },
+  "dependencies": {
+    "react": "^19.2.7",
+    "react-dom": "^19.2.7"
+  }
+}
